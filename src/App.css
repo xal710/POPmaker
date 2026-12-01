@@ -3063,15 +3063,6 @@
   gap: 12px;
 }
 
-.buy-mode__official {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 12px;
-  font-size: 13px;
-  font-weight: 600;
-}
-
 .buy-list {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);

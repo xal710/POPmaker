@@ -8,14 +8,15 @@ import { SearchBar } from "./SearchBar";
 import { BuyPriceHistoryModal } from "./BuyPriceHistoryModal";
 import { resolveCardImageProxyUrl } from "../utils/cardImageStore";
 import { formatYen } from "../utils/format";
-import { SERIES_LABELS, type SeriesFilter } from "../utils/series";
+import { SERIES_LABELS } from "../utils/series";
 import {
   applyBuyModeFilters,
   DEFAULT_BUY_MODE_FILTER,
   DEFAULT_BUY_SORT,
   formatCheckLabel,
   formatPriceTransition,
-  isExactYenInvalid,
+  isBuyPriceInputInvalid,
+  listBuyRarities,
   sortBuyCards,
   splitBuyTileName,
   toBuySearchItem,
@@ -49,6 +50,7 @@ export function BuyModeView() {
   const [selected, setSelected] = useState<HareruyaBuyCard | null>(null);
 
   const cards = data?.cards ?? [];
+  const rarityOptions = useMemo(() => listBuyRarities(cards), [cards]);
   const filteredCards = useMemo(() => applyBuyModeFilters(cards, filter), [cards, filter]);
   const searchItems = useMemo(() => filteredCards.map(toBuySearchItem), [filteredCards]);
   const { results, suggestions, isSearching, resultCount, isSearchPending } = useCardSearch(
@@ -75,7 +77,7 @@ export function BuyModeView() {
   const pageCards = sortedCards.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const rangeStart = sortedCards.length === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
   const rangeEnd = Math.min(currentPage * PAGE_SIZE, sortedCards.length);
-  const priceInputInvalid = isExactYenInvalid(filter.buyExact) || isExactYenInvalid(filter.sellExact);
+  const priceInputInvalid = isBuyPriceInputInvalid(filter);
 
   const handleChangeFilter = (value: BuyChangeFilter) => {
     setFilter((current) => ({ ...current, change: value }));
@@ -207,38 +209,117 @@ export function BuyModeView() {
             </div>
 
             <div className="buy-mode__filter-block">
+              <p className="filter-panel__title">金額帯</p>
+              <div className="price-filter__ranges">
+                <div className="price-filter__range">
+                  <p className="price-filter__range-label">買取金額</p>
+                  <div className="price-filter__range-inputs">
+                    <label className="price-filter__field">
+                      下限
+                      <input
+                        inputMode="numeric"
+                        value={filter.buyMin}
+                        placeholder="例: 1000"
+                        onChange={(event) => setFilter((current) => ({ ...current, buyMin: event.target.value }))}
+                      />
+                    </label>
+                    <label className="price-filter__field">
+                      上限
+                      <input
+                        inputMode="numeric"
+                        value={filter.buyMax}
+                        placeholder="例: 5000"
+                        onChange={(event) => setFilter((current) => ({ ...current, buyMax: event.target.value }))}
+                      />
+                    </label>
+                  </div>
+                </div>
+                <div className="price-filter__range">
+                  <p className="price-filter__range-label">販売金額</p>
+                  <div className="price-filter__range-inputs">
+                    <label className="price-filter__field">
+                      下限
+                      <input
+                        inputMode="numeric"
+                        value={filter.sellMin}
+                        placeholder="例: 1000"
+                        onChange={(event) => setFilter((current) => ({ ...current, sellMin: event.target.value }))}
+                      />
+                    </label>
+                    <label className="price-filter__field">
+                      上限
+                      <input
+                        inputMode="numeric"
+                        value={filter.sellMax}
+                        placeholder="例: 10000"
+                        onChange={(event) => setFilter((current) => ({ ...current, sellMax: event.target.value }))}
+                      />
+                    </label>
+                  </div>
+                </div>
+              </div>
+              <p className="price-filter__hint">空欄は制限なしです。下限以上、上限以下のカードを出します。</p>
+            </div>
+
+            <div className="buy-mode__filter-block">
               <p className="filter-panel__title">シリーズ</p>
-              <div className="series-filter__buttons">
+              <div className="series-filter__buttons" role="group" aria-label="シリーズ">
                 <button
                   type="button"
-                  className={`series-filter__btn${filter.series === "all" ? " series-filter__btn--active" : ""}`}
-                  onClick={() => setFilter((current) => ({ ...current, series: "all" }))}
-                  aria-pressed={filter.series === "all"}
+                  className={`series-filter__btn${filter.series.length === 0 ? " series-filter__btn--active" : ""}`}
+                  onClick={() => setFilter((current) => ({ ...current, series: [] }))}
+                  aria-pressed={filter.series.length === 0}
                 >
                   すべて
                 </button>
-                {SERIES_OPTIONS.map((series) => (
+                {SERIES_OPTIONS.map((series) => {
+                  const selected = filter.series.includes(series);
+                  return (
+                    <button
+                      key={series}
+                      type="button"
+                      className={`series-filter__btn${selected ? " series-filter__btn--active" : ""}`}
+                      onClick={() =>
+                        setFilter((current) => ({
+                          ...current,
+                          series: current.series.includes(series)
+                            ? current.series.filter((item) => item !== series)
+                            : [...current.series, series],
+                        }))
+                      }
+                      aria-pressed={selected}
+                    >
+                      {SERIES_LABELS[series]}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="price-filter__hint">複数選べます。すべてを押すと解除します。</p>
+            </div>
+
+            <div className="buy-mode__filter-block">
+              <p className="filter-panel__title">レアリティ</p>
+              <div className="series-filter__buttons" role="group" aria-label="レアリティ">
+                <button
+                  type="button"
+                  className={`series-filter__btn${filter.rarity === "all" ? " series-filter__btn--active" : ""}`}
+                  onClick={() => setFilter((current) => ({ ...current, rarity: "all" }))}
+                  aria-pressed={filter.rarity === "all"}
+                >
+                  すべて
+                </button>
+                {rarityOptions.map((rarity) => (
                   <button
-                    key={series}
+                    key={rarity}
                     type="button"
-                    className={`series-filter__btn${filter.series === series ? " series-filter__btn--active" : ""}`}
-                    onClick={() => setFilter((current) => ({ ...current, series: series satisfies SeriesFilter }))}
-                    aria-pressed={filter.series === series}
+                    className={`series-filter__btn${filter.rarity === rarity ? " series-filter__btn--active" : ""}`}
+                    onClick={() => setFilter((current) => ({ ...current, rarity }))}
+                    aria-pressed={filter.rarity === rarity}
                   >
-                    {SERIES_LABELS[series]}
+                    {rarity}
                   </button>
                 ))}
               </div>
-              <label className="buy-mode__official">
-                <input
-                  type="checkbox"
-                  checked={filter.officialOnly}
-                  onChange={(event) =>
-                    setFilter((current) => ({ ...current, officialOnly: event.target.checked }))
-                  }
-                />
-                買取リストに出ているカードだけ
-              </label>
             </div>
           </section>
 

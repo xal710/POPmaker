@@ -1,7 +1,8 @@
 import type { HareruyaBuyCard, HareruyaPriceSlot } from "../../shared/hareruyaBuyMode";
+import { extractHareruyaRarityFromTitle, rarityMatches } from "../../shared/hareruyaRarity";
 import type { ComparisonItem } from "../types";
 import { formatHareruyaCardName, formatYen } from "./format";
-import type { SeriesFilter } from "./series";
+import type { CardSeries } from "./series";
 
 export type BuyChangeFilter = "all" | "latest" | "today";
 export type BuySortKey = "buy" | "sell" | "changed";
@@ -16,17 +17,86 @@ export interface BuyModeFilterState {
   change: BuyChangeFilter;
   buyExact: string;
   sellExact: string;
-  series: SeriesFilter;
-  officialOnly: boolean;
+  buyMin: string;
+  buyMax: string;
+  sellMin: string;
+  sellMax: string;
+  /** 空なら全シリーズ。選んだものだけを出す */
+  series: CardSeries[];
+  rarity: string;
 }
 
 export const DEFAULT_BUY_MODE_FILTER: BuyModeFilterState = {
   change: "all",
   buyExact: "",
   sellExact: "",
-  series: "all",
-  officialOnly: true,
+  buyMin: "",
+  buyMax: "",
+  sellMin: "",
+  sellMax: "",
+  series: [],
+  rarity: "all",
 };
+
+/** 買取モードのボタン順。ここに無い表記は件数の多い順で後ろに足す */
+const BUY_RARITY_ORDER = [
+  "SAR",
+  "MUR",
+  "SR",
+  "SSR",
+  "UR",
+  "HR",
+  "CSR",
+  "CHR",
+  "AR",
+  "RR",
+  "RRR",
+  "ACE",
+  "TR",
+  "K",
+  "PR",
+  "S",
+  "R",
+  "U",
+  "C",
+  "D",
+  "PROMO",
+  "CP",
+  "☆",
+  "★H",
+  "★★★",
+  "◇",
+  "-",
+  "‐",
+  "MA",
+  "H",
+  "?",
+  "P",
+  "RGB",
+  "BWR",
+  "FUR",
+];
+
+export function buyCardRarity(card: Pick<HareruyaBuyCard, "title">): string | null {
+  return extractHareruyaRarityFromTitle(card.title);
+}
+
+export function listBuyRarities(cards: HareruyaBuyCard[]): string[] {
+  const counts = new Map<string, number>();
+  for (const card of cards) {
+    const rarity = buyCardRarity(card);
+    if (!rarity) continue;
+    counts.set(rarity, (counts.get(rarity) ?? 0) + 1);
+  }
+
+  const rank = new Map(BUY_RARITY_ORDER.map((rarity, index) => [rarity, index]));
+  return [...counts.keys()].sort((a, b) => {
+    const aRank = rank.get(a) ?? BUY_RARITY_ORDER.length;
+    const bRank = rank.get(b) ?? BUY_RARITY_ORDER.length;
+    if (aRank !== bRank) return aRank - bRank;
+    return (counts.get(b) ?? 0) - (counts.get(a) ?? 0);
+  });
+}
 
 export const DEFAULT_BUY_SORT: BuySortState = {
   key: "buy",
@@ -43,20 +113,43 @@ export function isExactYenInvalid(value: string): boolean {
   return value.trim() !== "" && parseExactYen(value) === null;
 }
 
+export function isBuyPriceInputInvalid(filter: BuyModeFilterState): boolean {
+  return [
+    filter.buyExact,
+    filter.sellExact,
+    filter.buyMin,
+    filter.buyMax,
+    filter.sellMin,
+    filter.sellMax,
+  ].some(isExactYenInvalid);
+}
+
+function withinYenRange(value: number, min: number | null, max: number | null): boolean {
+  if (min !== null && value < min) return false;
+  if (max !== null && value > max) return false;
+  return true;
+}
+
 export function applyBuyModeFilters(
   cards: HareruyaBuyCard[],
   filter: BuyModeFilterState,
 ): HareruyaBuyCard[] {
-  if (isExactYenInvalid(filter.buyExact) || isExactYenInvalid(filter.sellExact)) return [];
+  if (isBuyPriceInputInvalid(filter)) return [];
 
   const buyExact = parseExactYen(filter.buyExact);
   const sellExact = parseExactYen(filter.sellExact);
+  const buyMin = parseExactYen(filter.buyMin);
+  const buyMax = parseExactYen(filter.buyMax);
+  const sellMin = parseExactYen(filter.sellMin);
+  const sellMax = parseExactYen(filter.sellMax);
 
   return cards.filter((card) => {
-    if (filter.officialOnly && !card.officialBuyList) return false;
-    if (filter.series !== "all" && card.series !== filter.series) return false;
+    if (filter.series.length > 0 && (!card.series || !filter.series.includes(card.series))) return false;
+    if (filter.rarity !== "all" && !rarityMatches(buyCardRarity(card), filter.rarity)) return false;
     if (buyExact !== null && card.buyPrice !== buyExact) return false;
     if (sellExact !== null && card.sellPrice !== sellExact) return false;
+    if (!withinYenRange(card.buyPrice, buyMin, buyMax)) return false;
+    if (!withinYenRange(card.sellPrice, sellMin, sellMax)) return false;
     if (filter.change === "latest" && !card.changedOnLastCheck) return false;
     if (filter.change === "today" && !card.changedToday) return false;
     return true;
