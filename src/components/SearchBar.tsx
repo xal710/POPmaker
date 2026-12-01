@@ -11,6 +11,7 @@ interface SearchBarProps {
   resultCount: number;
   totalCount: number;
   onSelectItem: (item: ComparisonItem) => void;
+  suggestionMeta?: (item: ComparisonItem) => string;
 }
 
 export function SearchBar({
@@ -22,6 +23,7 @@ export function SearchBar({
   resultCount,
   totalCount,
   onSelectItem,
+  suggestionMeta,
 }: SearchBarProps) {
   const inputId = useId();
   const listboxId = useId();
@@ -177,11 +179,17 @@ export function SearchBar({
                 onClick={() => handleSelect(item)}
               >
                 <span className="search-bar__suggestion-name">{getComparisonListCardName(item)}</span>
-                <span
-                  className={`search-bar__suggestion-diff search-bar__suggestion-diff--${getDiffTone(item.diff)}`}
-                >
-                  差額 {formatDiff(item.diff)}
-                </span>
+                {suggestionMeta ? (
+                  <span className="search-bar__suggestion-diff search-bar__suggestion-diff--zero">
+                    {suggestionMeta(item)}
+                  </span>
+                ) : (
+                  <span
+                    className={`search-bar__suggestion-diff search-bar__suggestion-diff--${getDiffTone(item.diff)}`}
+                  >
+                    差額 {formatDiff(item.diff)}
+                  </span>
+                )}
               </button>
             </li>
           ))}

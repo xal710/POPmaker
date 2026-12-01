@@ -4,6 +4,7 @@ import { ensureAdminSettingsFile } from "./adminStore";
 import { ensureAccountStoreFile } from "./accountStore";
 import { startComparisonSourceWatch } from "./comparisonSourceWatch";
 import { startDailyRefreshSchedule } from "./dailyRefreshSchedule";
+import { startHareruyaPriceSchedule } from "./hareruyaPriceSchedule";
 import { createPopApp } from "./createApp";
 import { ensureComparisonDataFile, getProjectRoot } from "./config";
 import { ensurePopPlacementDataFile } from "./popPlacementBackup";
@@ -53,6 +54,7 @@ export async function startPopServer(options: StartPopServerOptions = {}): Promi
 
   const stopComparisonWatch = startComparisonSourceWatch();
   const stopDailyRefresh = startDailyRefreshSchedule();
+  const stopHareruyaPriceSchedule = startHareruyaPriceSchedule();
 
   return {
     port: address.port,
@@ -62,6 +64,7 @@ export async function startPopServer(options: StartPopServerOptions = {}): Promi
       new Promise<void>((resolveClose, reject) => {
         stopComparisonWatch();
         stopDailyRefresh();
+        stopHareruyaPriceSchedule();
         server.close((error) => {
           if (error) reject(error);
           else resolveClose();

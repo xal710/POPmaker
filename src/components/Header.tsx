@@ -4,7 +4,7 @@ import {
 } from "../../shared/hareruyaBuyListPages";
 import { formatDateTime } from "../utils/format";
 
-export type AppView = "tool" | "popPlacement" | "tweetHistory" | "admin";
+export type AppView = "tool" | "buy" | "popPlacement" | "tweetHistory" | "admin";
 
 interface HeaderProps {
   itemCount: number;
@@ -67,9 +67,15 @@ function updatedDateHint(source: HeaderProps["dataSource"]): string {
 
 function getHeaderTitle(view: AppView): string {
   if (view === "admin") return "管理者ツール";
+  if (view === "buy") return "買取モード";
   if (view === "popPlacement") return "POP配置登録";
   if (view === "tweetHistory") return "POP投稿履歴";
   return "買取価格比較 POP作成ツール";
+}
+
+function getHeaderEyebrow(view: AppView): string {
+  if (view === "buy") return "晴れる屋2";
+  return "晴れる屋2 × カードラッシュ";
 }
 
 export function Header({
@@ -109,7 +115,7 @@ export function Header({
     <header className="app-header">
       <div className="app-header__top">
         <div>
-          <p className="app-header__eyebrow">晴れる屋2 × カードラッシュ</p>
+          <p className="app-header__eyebrow">{getHeaderEyebrow(view)}</p>
           <h1 className="app-header__title">{getHeaderTitle(view)}</h1>
         </div>
         <div className="app-header__actions">
@@ -125,6 +131,9 @@ export function Header({
           )}
           {onNavigate && isToolView && (
             <>
+              <button type="button" className="btn btn--secondary" onClick={() => onNavigate("buy")}>
+                買取モード
+              </button>
               {showPopPlacementNav && (
                 <button
                   type="button"

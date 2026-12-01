@@ -7,10 +7,12 @@ import { createAccountRegistrationMiddleware } from "./server/accountRegistratio
 import { createAuthMiddleware } from "./server/auth";
 import { createCardImageMiddleware } from "./server/cardImageApi";
 import { createComparisonMiddleware } from "./server/comparisonApi";
+import { createHareruyaBuyMiddleware } from "./server/hareruyaBuyApi";
 import { createPopPlacementMiddleware } from "./server/popPlacementApi";
 import { createTweetHistoryMiddleware } from "./server/tweetHistoryApi";
 import { startComparisonSourceWatch } from "./server/comparisonSourceWatch";
 import { startDailyRefreshSchedule } from "./server/dailyRefreshSchedule";
+import { startHareruyaPriceSchedule } from "./server/hareruyaPriceSchedule";
 import { ensureAccountStoreFile } from "./server/accountStore";
 import { ensureAdminSettingsFile } from "./server/adminStore";
 import { ensureComparisonDataFile } from "./server/config";
@@ -45,6 +47,7 @@ export default defineConfig({
         server.middlewares.use(createAccountRegistrationMiddleware());
         server.middlewares.use(createAuthMiddleware());
         server.middlewares.use(createComparisonMiddleware());
+        server.middlewares.use(createHareruyaBuyMiddleware());
         server.middlewares.use(createCardImageMiddleware());
         server.middlewares.use(createAdminMiddleware());
         server.middlewares.use(createTweetHistoryMiddleware());
@@ -52,15 +55,18 @@ export default defineConfig({
 
         const stopComparisonWatch = startComparisonSourceWatch();
         const stopDailyRefresh = startDailyRefreshSchedule();
+        const stopHareruyaPriceSchedule = startHareruyaPriceSchedule();
         server.httpServer?.once("close", () => {
           stopComparisonWatch();
           stopDailyRefresh();
+          stopHareruyaPriceSchedule();
         });
       },
       configurePreviewServer(server) {
         server.middlewares.use(createAccountRegistrationMiddleware());
         server.middlewares.use(createAuthMiddleware());
         server.middlewares.use(createComparisonMiddleware());
+        server.middlewares.use(createHareruyaBuyMiddleware());
         server.middlewares.use(createCardImageMiddleware());
         server.middlewares.use(createAdminMiddleware());
         server.middlewares.use(createTweetHistoryMiddleware());

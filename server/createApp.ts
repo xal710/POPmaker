@@ -7,6 +7,7 @@ import { createAccountRegistrationMiddleware } from "./accountRegistrationApi";
 import { createAuthMiddleware } from "./auth";
 import { createCardImageMiddleware } from "./cardImageApi";
 import { createComparisonMiddleware } from "./comparisonApi";
+import { createHareruyaBuyMiddleware } from "./hareruyaBuyApi";
 import { createPopPlacementMiddleware } from "./popPlacementApi";
 import { createTweetHistoryMiddleware } from "./tweetHistoryApi";
 
@@ -30,6 +31,7 @@ export function createPopApp(options: CreatePopAppOptions): Connect.Server {
   }
 
   app.use(createComparisonMiddleware());
+  app.use(createHareruyaBuyMiddleware());
   app.use(createCardImageMiddleware());
   app.use(createAdminMiddleware());
   if (enableTweetHistory) {

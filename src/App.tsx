@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { BuyModeView } from "./components/BuyModeView";
 import { ComparisonList } from "./components/ComparisonList";
 
 import { AdminToolsPanel } from "./components/AdminToolsPanel";
@@ -363,7 +364,11 @@ function App() {
           ]}
         />
 
-        {view === "tweetHistory" ? (
+        {view === "buy" ? (
+
+          <BuyModeView />
+
+        ) : view === "tweetHistory" ? (
 
           <TweetHistoryList
             entries={tweetHistoryEntries}
