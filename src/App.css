@@ -3021,31 +3021,58 @@
   gap: 16px;
 }
 
-.buy-mode__note {
-  margin: 0;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--hareruya-soft);
-  color: var(--text);
-  font-size: 13px;
-  line-height: 1.6;
-}
-
 .buy-mode__filter-toolbar {
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 12px;
 }
 
+.buy-mode__filter-toolbar .filter-panel__result {
+  min-width: 0;
+}
+
 .buy-mode__filter-actions {
   display: flex;
-  flex-direction: row;
-  flex-wrap: nowrap;
-  flex-shrink: 0;
+  flex-flow: row nowrap;
+  flex: 0 0 auto;
+  align-items: center;
   gap: 8px;
+}
+
+.buy-mode__filter-actions .btn {
+  flex: 0 0 auto;
+  width: max-content;
+  min-width: max-content;
+  max-width: none;
+  white-space: nowrap;
+}
+
+.buy-mode__filter-actions .btn:active {
+  transform: none;
+}
+
+.buy-mode__reload {
+  display: inline-grid;
+}
+
+.buy-mode__reload > span {
+  grid-area: 1 / 1;
+  visibility: hidden;
+  white-space: nowrap;
+}
+
+.buy-mode__reload > span.is-shown {
+  visibility: visible;
+}
+
+.buy-mode__quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
 }
 
 .buy-mode__result-total {
@@ -3078,11 +3105,12 @@
   font-size: 12px;
   font-weight: 700;
   color: var(--text-muted);
+  scroll-margin-top: 12px;
 }
 
 .buy-list__body {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  grid-template-columns: repeat(10, minmax(0, 1fr));
   gap: 8px;
   padding: 8px;
   background: var(--bg);
@@ -3162,11 +3190,6 @@
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.03em;
   line-height: 1;
-}
-
-.buy-tile__yen-label {
-  font-size: 11px;
-  font-weight: 700;
 }
 
 .modal--buy {

@@ -35,6 +35,66 @@ export const DEFAULT_BUY_MODE_FILTER: BuyModeFilterState = {
   rarity: [],
 };
 
+export interface BuyQuickFilter {
+  id: string;
+  label: string;
+  filter: BuyModeFilterState;
+}
+
+/** 買取金額の下限・上限、レアリティ、シリーズをまとめて入れる */
+export const BUY_QUICK_FILTERS: BuyQuickFilter[] = [
+  {
+    id: "rr-guarantee",
+    label: "RR保証",
+    filter: {
+      ...DEFAULT_BUY_MODE_FILTER,
+      buyMin: "11",
+      buyMax: "1000",
+      rarity: ["RR"],
+      series: ["M", "SV", "S", "SM"],
+    },
+  },
+  {
+    id: "single-10",
+    label: "シングル10円",
+    filter: {
+      ...DEFAULT_BUY_MODE_FILTER,
+      buyMin: "11",
+      buyMax: "100",
+      rarity: ["SR"],
+      series: ["M"],
+    },
+  },
+];
+
+function sameMembers(left: readonly string[], right: readonly string[]): boolean {
+  if (left.length !== right.length) return false;
+  const values = new Set(left);
+  return right.every((item) => values.has(item));
+}
+
+export function activeBuyQuickFilterId(filter: BuyModeFilterState): string | null {
+  const match = BUY_QUICK_FILTERS.find(
+    (preset) =>
+      filter.change === preset.filter.change &&
+      filter.buyMin === preset.filter.buyMin &&
+      filter.buyMax === preset.filter.buyMax &&
+      filter.sellMin === preset.filter.sellMin &&
+      filter.sellMax === preset.filter.sellMax &&
+      sameMembers(filter.series, preset.filter.series) &&
+      sameMembers(filter.rarity, preset.filter.rarity),
+  );
+  return match?.id ?? null;
+}
+
+export function cloneBuyQuickFilter(preset: BuyQuickFilter): BuyModeFilterState {
+  return {
+    ...preset.filter,
+    series: [...preset.filter.series],
+    rarity: [...preset.filter.rarity],
+  };
+}
+
 /** 買取モードのボタン順。ここに無い表記は件数の多い順で後ろに足す */
 const BUY_RARITY_ORDER = [
   "SAR",

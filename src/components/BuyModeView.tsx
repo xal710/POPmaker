@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { SERIES_OPTIONS } from "../../shared/series";
 import type { HareruyaBuyCard } from "../../shared/hareruyaBuyMode";
 import { useCardSearch } from "../hooks/useCardSearch";
@@ -10,11 +10,13 @@ import { resolveCardImageProxyUrl } from "../utils/cardImageStore";
 import { formatYen } from "../utils/format";
 import { SERIES_LABELS } from "../utils/series";
 import {
+  activeBuyQuickFilterId,
   applyBuyModeFilters,
+  BUY_QUICK_FILTERS,
+  cloneBuyQuickFilter,
   countActiveBuyFilters,
   DEFAULT_BUY_MODE_FILTER,
   DEFAULT_BUY_SORT,
-  formatCheckLabel,
   isBuyPriceInputInvalid,
   listBuyRarities,
   sortBuyCards,
@@ -50,6 +52,11 @@ export function BuyModeView() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [selected, setSelected] = useState<HareruyaBuyCard | null>(null);
   const filtersPanelId = useId();
+  const cardListRef = useRef<HTMLDivElement>(null);
+
+  const scrollToCardList = () => {
+    cardListRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  };
 
   const cards = data?.cards ?? [];
   const rarityOptions = useMemo(() => listBuyRarities(cards), [cards]);
@@ -81,6 +88,7 @@ export function BuyModeView() {
   const rangeEnd = Math.min(currentPage * PAGE_SIZE, sortedCards.length);
   const priceInputInvalid = isBuyPriceInputInvalid(filter);
   const activeFilterCount = countActiveBuyFilters(filter);
+  const activeQuickFilterId = activeBuyQuickFilterId(filter);
 
   const handleChangeFilter = (value: BuyChangeFilter) => {
     setFilter((current) => ({ ...current, change: value }));
@@ -99,18 +107,6 @@ export function BuyModeView() {
 
   return (
     <div className="buy-mode">
-      <p className="buy-mode__note">
-        晴れる屋2のカードだけを検索します。金額の変化は毎日12:00と18:00に確認し、変わったときだけ記録します。
-        {data?.checkedAt ? (
-          <>
-            {" "}
-            最終確認は {formatCheckLabel(data.checkedAt, data.lastSlot)} です。
-          </>
-        ) : (
-          <> 最初の確認では基準を作るだけで、変化の一覧は次の回から出ます。</>
-        )}
-      </p>
-
       {error && (
         <div className="alert alert--error" role="alert">
           {error}
@@ -149,8 +145,19 @@ export function BuyModeView() {
                 </span>
               </p>
               <div className="buy-mode__filter-actions">
-                <button type="button" className="btn btn--secondary btn--compact" onClick={() => void reload()} disabled={loading}>
-                  {loading ? "読込中..." : "一覧を再読込"}
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--compact buy-mode__reload"
+                  onClick={() => void reload()}
+                  disabled={loading}
+                  aria-busy={loading}
+                >
+                  <span className={loading ? undefined : "is-shown"} aria-hidden={loading}>
+                    一覧を再読込
+                  </span>
+                  <span className={loading ? "is-shown" : undefined} aria-hidden={!loading}>
+                    読込中...
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -163,6 +170,23 @@ export function BuyModeView() {
                   条件をクリア
                 </button>
               </div>
+            </div>
+
+            <div className="buy-mode__quick" role="group" aria-label="簡易絞り込み">
+              {BUY_QUICK_FILTERS.map((preset) => {
+                const selected = activeQuickFilterId === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    className={`series-filter__btn${selected ? " series-filter__btn--active" : ""}`}
+                    aria-pressed={selected}
+                    onClick={() => setFilter(selected ? DEFAULT_BUY_MODE_FILTER : cloneBuyQuickFilter(preset))}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
             </div>
 
             <button
@@ -348,7 +372,7 @@ export function BuyModeView() {
             </div>
           ) : (
             <section className="buy-list" aria-label="晴れる屋2のカード一覧">
-              <div className="buy-list__header">
+              <div className="buy-list__header" ref={cardListRef}>
                 <span>カード</span>
                 <div className="comparison-list__sort" role="group" aria-label="並べ替え">
                   {SORT_OPTIONS.map((option) => {
@@ -389,7 +413,7 @@ export function BuyModeView() {
                       className="btn btn--secondary btn--compact"
                       onClick={() => {
                         setPage((current) => Math.max(1, current - 1));
-                        window.scrollTo({ top: 0, behavior: "smooth" });
+                        scrollToCardList();
                       }}
                       disabled={currentPage <= 1}
                     >
@@ -403,7 +427,7 @@ export function BuyModeView() {
                       className="btn btn--secondary btn--compact"
                       onClick={() => {
                         setPage((current) => Math.min(totalPages, current + 1));
-                        window.scrollTo({ top: 0, behavior: "smooth" });
+                        scrollToCardList();
                       }}
                       disabled={currentPage >= totalPages}
                     >
@@ -447,7 +471,6 @@ function BuyTile({ card, onSelect }: { card: HareruyaBuyCard; onSelect: (card: H
       {label.pack && <span className="buy-tile__pack">{label.pack}</span>}
       <span className="buy-tile__price">
         <span className="buy-tile__yen">{formatYen(card.buyPrice)}</span>
-        <span className="buy-tile__yen-label">買取</span>
       </span>
     </button>
   );
