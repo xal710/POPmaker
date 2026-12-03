@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { SERIES_OPTIONS } from "../../shared/series";
 import type { HareruyaBuyCard } from "../../shared/hareruyaBuyMode";
 import { useCardSearch } from "../hooks/useCardSearch";
@@ -11,10 +11,10 @@ import { formatYen } from "../utils/format";
 import { SERIES_LABELS } from "../utils/series";
 import {
   applyBuyModeFilters,
+  countActiveBuyFilters,
   DEFAULT_BUY_MODE_FILTER,
   DEFAULT_BUY_SORT,
   formatCheckLabel,
-  formatPriceTransition,
   isBuyPriceInputInvalid,
   listBuyRarities,
   sortBuyCards,
@@ -47,7 +47,9 @@ export function BuyModeView() {
   const [filter, setFilter] = useState<BuyModeFilterState>(DEFAULT_BUY_MODE_FILTER);
   const [sort, setSort] = useState(DEFAULT_BUY_SORT);
   const [page, setPage] = useState(1);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [selected, setSelected] = useState<HareruyaBuyCard | null>(null);
+  const filtersPanelId = useId();
 
   const cards = data?.cards ?? [];
   const rarityOptions = useMemo(() => listBuyRarities(cards), [cards]);
@@ -78,6 +80,7 @@ export function BuyModeView() {
   const rangeStart = sortedCards.length === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
   const rangeEnd = Math.min(currentPage * PAGE_SIZE, sortedCards.length);
   const priceInputInvalid = isBuyPriceInputInvalid(filter);
+  const activeFilterCount = countActiveBuyFilters(filter);
 
   const handleChangeFilter = (value: BuyChangeFilter) => {
     setFilter((current) => ({ ...current, change: value }));
@@ -133,13 +136,11 @@ export function BuyModeView() {
               const card = cardById.get(item.id);
               if (card) setSelected(card);
             }}
-            suggestionMeta={(item) =>
-              `買取 ${formatYen(item.hareruya2)} / 販売 ${formatYen(item.hareruyaSellPrice ?? 0)}`
-            }
+            suggestionMeta={(item) => `買取 ${formatYen(item.hareruya2)}`}
           />
 
-          <section className="buy-mode__filters" aria-label="買取モードの絞り込み">
-            <div className="filter-panel__header">
+          <section className="filter-section" aria-label="買取モードの絞り込み">
+            <div className="buy-mode__filter-toolbar">
               <p className="filter-panel__result">
                 表示 <strong>{sortedCards.length.toLocaleString("ja-JP")}</strong> 件
                 <span className="buy-mode__result-total">
@@ -164,6 +165,29 @@ export function BuyModeView() {
               </div>
             </div>
 
+            <button
+              type="button"
+              className={`filter-section__toggle${filtersOpen ? " filter-section__toggle--open" : ""}${
+                activeFilterCount > 0 ? " filter-section__toggle--active" : ""
+              }`}
+              onClick={() => setFiltersOpen((open) => !open)}
+              aria-expanded={filtersOpen}
+              aria-controls={filtersPanelId}
+            >
+              <span className="filter-section__toggle-label">
+                絞り込み
+                {activeFilterCount > 0 && (
+                  <span className="filter-section__badge">{activeFilterCount}</span>
+                )}
+              </span>
+              <span className="filter-section__toggle-meta">
+                {filtersOpen ? "閉じる" : "表示"}
+                <span className="filter-section__chevron" aria-hidden="true" />
+              </span>
+            </button>
+
+            {filtersOpen && (
+            <div className="filter-panel" id={filtersPanelId}>
             <div className="buy-mode__filter-block">
               <p className="filter-panel__title">金額の変化</p>
               <div className="series-filter__buttons">
@@ -179,33 +203,6 @@ export function BuyModeView() {
                   </button>
                 ))}
               </div>
-            </div>
-
-            <div className="buy-mode__filter-block">
-              <p className="filter-panel__title">金額がちょうどこの円</p>
-              <div className="buy-mode__exact">
-                <label className="price-filter__field">
-                  買取金額
-                  <input
-                    inputMode="numeric"
-                    value={filter.buyExact}
-                    placeholder="例: 1000"
-                    onChange={(event) => setFilter((current) => ({ ...current, buyExact: event.target.value }))}
-                  />
-                </label>
-                <label className="price-filter__field">
-                  販売金額
-                  <input
-                    inputMode="numeric"
-                    value={filter.sellExact}
-                    placeholder="例: 5000"
-                    onChange={(event) => setFilter((current) => ({ ...current, sellExact: event.target.value }))}
-                  />
-                </label>
-              </div>
-              {priceInputInvalid && (
-                <p className="price-filter__hint">金額は半角数字で入力してください。</p>
-              )}
             </div>
 
             <div className="buy-mode__filter-block">
@@ -259,6 +256,9 @@ export function BuyModeView() {
                 </div>
               </div>
               <p className="price-filter__hint">空欄は制限なしです。下限以上、上限以下のカードを出します。</p>
+              {priceInputInvalid && (
+                <p className="price-filter__hint">金額は半角数字で入力してください。</p>
+              )}
             </div>
 
             <div className="buy-mode__filter-block">
@@ -302,25 +302,38 @@ export function BuyModeView() {
               <div className="series-filter__buttons" role="group" aria-label="レアリティ">
                 <button
                   type="button"
-                  className={`series-filter__btn${filter.rarity === "all" ? " series-filter__btn--active" : ""}`}
-                  onClick={() => setFilter((current) => ({ ...current, rarity: "all" }))}
-                  aria-pressed={filter.rarity === "all"}
+                  className={`series-filter__btn${filter.rarity.length === 0 ? " series-filter__btn--active" : ""}`}
+                  onClick={() => setFilter((current) => ({ ...current, rarity: [] }))}
+                  aria-pressed={filter.rarity.length === 0}
                 >
                   すべて
                 </button>
-                {rarityOptions.map((rarity) => (
-                  <button
-                    key={rarity}
-                    type="button"
-                    className={`series-filter__btn${filter.rarity === rarity ? " series-filter__btn--active" : ""}`}
-                    onClick={() => setFilter((current) => ({ ...current, rarity }))}
-                    aria-pressed={filter.rarity === rarity}
-                  >
-                    {rarity}
-                  </button>
-                ))}
+                {rarityOptions.map((rarity) => {
+                  const selected = filter.rarity.includes(rarity);
+                  return (
+                    <button
+                      key={rarity}
+                      type="button"
+                      className={`series-filter__btn${selected ? " series-filter__btn--active" : ""}`}
+                      onClick={() =>
+                        setFilter((current) => ({
+                          ...current,
+                          rarity: current.rarity.includes(rarity)
+                            ? current.rarity.filter((item) => item !== rarity)
+                            : [...current.rarity, rarity],
+                        }))
+                      }
+                      aria-pressed={selected}
+                    >
+                      {rarity}
+                    </button>
+                  );
+                })}
               </div>
+              <p className="price-filter__hint">複数選べます。すべてを押すと解除します。</p>
             </div>
+            </div>
+            )}
           </section>
 
           {sortedCards.length === 0 ? (
@@ -413,12 +426,6 @@ function BuyTile({ card, onSelect }: { card: HareruyaBuyCard; onSelect: (card: H
   const [imageFailed, setImageFailed] = useState(false);
   const label = splitBuyTileName(card.title);
   const imageSrc = imageFailed ? null : resolveCardImageProxyUrl(card.imageUrl);
-  const hasChange =
-    card.prevBuy !== null &&
-    card.prevSell !== null &&
-    card.lastBuy !== null &&
-    card.lastSell !== null &&
-    card.lastChangedAt !== null;
 
   return (
     <button type="button" className="buy-tile" onClick={() => onSelect(card)}>
@@ -442,14 +449,6 @@ function BuyTile({ card, onSelect }: { card: HareruyaBuyCard; onSelect: (card: H
         <span className="buy-tile__yen">{formatYen(card.buyPrice)}</span>
         <span className="buy-tile__yen-label">買取</span>
       </span>
-      <span className="buy-tile__sell">販売 {formatYen(card.sellPrice)}</span>
-      {hasChange && card.lastChangedAt && card.prevBuy !== null && card.lastBuy !== null && card.prevSell !== null && card.lastSell !== null && (
-        <span className={`buy-tile__change${card.changedOnLastCheck ? " buy-tile__change--latest" : ""}`}>
-          {formatCheckLabel(card.lastChangedAt, card.lastChangeSlot)}
-          <span>買取 {formatPriceTransition(card.prevBuy, card.lastBuy)}</span>
-          <span>販売 {formatPriceTransition(card.prevSell, card.lastSell)}</span>
-        </span>
-      )}
     </button>
   );
 }
