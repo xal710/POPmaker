@@ -251,7 +251,7 @@ const BUY_TYPE_ALIASES: Record<string, (typeof BUY_TYPE_ORDER)[number]> = {
 
 function buyCardTypeRank(title: string): number {
   const name = title.normalize("NFKC");
-  let best = BUY_TYPE_ORDER.length;
+  let best: number = BUY_TYPE_ORDER.length;
   for (const match of name.matchAll(/\{([^}]*)\}/g)) {
     const token = match[1].trim();
     if (!token) continue;
