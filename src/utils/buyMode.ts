@@ -42,8 +42,6 @@ export const BUY_QUICK_FILTERS: { id: BuySpecialFilterId; label: string }[] = [
   { id: "single-10", label: "シングル10円" },
 ];
 
-const RR_GUARANTEE_SERIES: readonly CardSeries[] = ["M", "SV", "S", "SM"];
-const SINGLE_10_SERIES: readonly CardSeries[] = ["M"];
 const SPEC_EXCLUSIONS = ["SSR仕様", "SR仕様", "UR仕様"];
 const SINGLE_10_CATEGORIES = ["ポケモンのどうぐ", "スタジアム", "エネルギー", "グッズ"];
 const RR_FAMILY_PATTERN =
@@ -83,23 +81,8 @@ export function isSingle10Title(title: string): boolean {
 }
 
 export function matchesBuySpecialFilter(card: HareruyaBuyCard, id: BuySpecialFilterId): boolean {
-  if (id === "rr-guarantee") {
-    return (
-      card.series != null &&
-      RR_GUARANTEE_SERIES.includes(card.series) &&
-      card.buyPrice >= 11 &&
-      card.buyPrice <= 1000 &&
-      isRrGuaranteeTitle(card.title)
-    );
-  }
-
-  return (
-    card.series != null &&
-    SINGLE_10_SERIES.includes(card.series) &&
-    card.buyPrice >= 11 &&
-    card.buyPrice <= 100 &&
-    isSingle10Title(card.title)
-  );
+  if (id === "rr-guarantee") return isRrGuaranteeTitle(card.title);
+  return isSingle10Title(card.title);
 }
 
 /** 買取モードのボタン順。ここに無い表記は件数の多い順で後ろに足す */
@@ -249,6 +232,17 @@ const BUY_TYPE_ALIASES: Record<string, (typeof BUY_TYPE_ORDER)[number]> = {
   サポーター: "サポート",
 };
 
+/** `(` より前を同じ名前としてまとめる */
+function buyCardNameKey(title: string): string {
+  const name = title.normalize("NFKC");
+  const index = name.indexOf("(");
+  return (index >= 0 ? name.slice(0, index) : name).trim();
+}
+
+function compareBuyCardNames(a: HareruyaBuyCard, b: HareruyaBuyCard): number {
+  return buyCardNameKey(a.title).localeCompare(buyCardNameKey(b.title), "ja");
+}
+
 function buyCardTypeRank(title: string): number {
   const name = title.normalize("NFKC");
   let best: number = BUY_TYPE_ORDER.length;
@@ -268,8 +262,10 @@ export function sortBuyCards(cards: HareruyaBuyCard[], sort: BuySortState): Hare
   const copy = [...cards];
 
   copy.sort((a, b) => {
-    if (sort.key === "buy") return (a.buyPrice - b.buyPrice) * direction;
-    if (sort.key === "sell") return (a.sellPrice - b.sellPrice) * direction;
+    if (sort.key === "buy" || sort.key === "sell") {
+      const price = sort.key === "buy" ? a.buyPrice - b.buyPrice : a.sellPrice - b.sellPrice;
+      return price * direction || compareBuyCardNames(a, b) || a.title.localeCompare(b.title, "ja");
+    }
     if (sort.key === "type") {
       const aRank = buyCardTypeRank(a.title);
       const bRank = buyCardTypeRank(b.title);
@@ -279,17 +275,17 @@ export function sortBuyCards(cards: HareruyaBuyCard[], sort: BuySortState): Hare
         if (bRank === unknown) return -1;
         return (aRank - bRank) * direction;
       }
-      return b.buyPrice - a.buyPrice || a.title.localeCompare(b.title, "ja");
+      return compareBuyCardNames(a, b) || b.buyPrice - a.buyPrice || a.title.localeCompare(b.title, "ja");
     }
 
     const aTime = a.lastChangedAt ? Date.parse(a.lastChangedAt) : Number.NaN;
     const bTime = b.lastChangedAt ? Date.parse(b.lastChangedAt) : Number.NaN;
     const aMissing = Number.isNaN(aTime);
     const bMissing = Number.isNaN(bTime);
-    if (aMissing && bMissing) return b.buyPrice - a.buyPrice;
+    if (aMissing && bMissing) return compareBuyCardNames(a, b) || b.buyPrice - a.buyPrice;
     if (aMissing) return 1;
     if (bMissing) return -1;
-    return (aTime - bTime) * direction;
+    return (aTime - bTime) * direction || compareBuyCardNames(a, b) || b.buyPrice - a.buyPrice;
   });
 
   return copy;
