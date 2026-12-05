@@ -10,11 +10,10 @@ import { resolveCardImageProxyUrl } from "../utils/cardImageStore";
 import { formatYen } from "../utils/format";
 import { SERIES_LABELS } from "../utils/series";
 import {
-  activeBuyQuickFilterId,
   applyBuyModeFilters,
   BUY_QUICK_FILTERS,
-  cloneBuyQuickFilter,
   countActiveBuyFilters,
+  matchesBuySpecialFilter,
   DEFAULT_BUY_MODE_FILTER,
   DEFAULT_BUY_SORT,
   isBuyPriceInputInvalid,
@@ -25,6 +24,7 @@ import {
   type BuyChangeFilter,
   type BuyModeFilterState,
   type BuySortKey,
+  type BuySpecialFilterId,
 } from "../utils/buyMode";
 
 const PAGE_SIZE = 100;
@@ -40,6 +40,7 @@ const SORT_OPTIONS: { key: BuySortKey; label: string }[] = [
   { key: "buy", label: "買取" },
   { key: "sell", label: "販売" },
   { key: "changed", label: "変化日時" },
+  { key: "type", label: "種類" },
 ];
 
 export function BuyModeView() {
@@ -47,6 +48,7 @@ export function BuyModeView() {
   const [query, setQuery] = useState("");
   const debouncedQuery = useDebouncedValue(query, SEARCH_DEBOUNCE_MS);
   const [filter, setFilter] = useState<BuyModeFilterState>(DEFAULT_BUY_MODE_FILTER);
+  const [specialFilter, setSpecialFilter] = useState<BuySpecialFilterId | null>(null);
   const [sort, setSort] = useState(DEFAULT_BUY_SORT);
   const [page, setPage] = useState(1);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -60,7 +62,11 @@ export function BuyModeView() {
 
   const cards = data?.cards ?? [];
   const rarityOptions = useMemo(() => listBuyRarities(cards), [cards]);
-  const filteredCards = useMemo(() => applyBuyModeFilters(cards, filter), [cards, filter]);
+  const filteredCards = useMemo(() => {
+    const conventional = applyBuyModeFilters(cards, filter);
+    if (!specialFilter) return conventional;
+    return conventional.filter((card) => matchesBuySpecialFilter(card, specialFilter));
+  }, [cards, filter, specialFilter]);
   const searchItems = useMemo(() => filteredCards.map(toBuySearchItem), [filteredCards]);
   const { results, suggestions, isSearching, resultCount, isSearchPending } = useCardSearch(
     searchItems,
@@ -79,7 +85,7 @@ export function BuyModeView() {
 
   useEffect(() => {
     setPage(1);
-  }, [debouncedQuery, filter, sort]);
+  }, [debouncedQuery, filter, sort, specialFilter]);
 
   const totalPages = Math.max(1, Math.ceil(sortedCards.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -88,7 +94,6 @@ export function BuyModeView() {
   const rangeEnd = Math.min(currentPage * PAGE_SIZE, sortedCards.length);
   const priceInputInvalid = isBuyPriceInputInvalid(filter);
   const activeFilterCount = countActiveBuyFilters(filter);
-  const activeQuickFilterId = activeBuyQuickFilterId(filter);
 
   const handleChangeFilter = (value: BuyChangeFilter) => {
     setFilter((current) => ({ ...current, change: value }));
@@ -101,7 +106,7 @@ export function BuyModeView() {
     setSort((current) =>
       current.key === key
         ? { key, direction: current.direction === "desc" ? "asc" : "desc" }
-        : { key, direction: key === "changed" ? "desc" : "desc" },
+        : { key, direction: key === "type" ? "asc" : "desc" },
     );
   };
 
@@ -164,6 +169,7 @@ export function BuyModeView() {
                   className="btn btn--secondary btn--compact"
                   onClick={() => {
                     setFilter(DEFAULT_BUY_MODE_FILTER);
+                    setSpecialFilter(null);
                     setSort(DEFAULT_BUY_SORT);
                   }}
                 >
@@ -174,14 +180,14 @@ export function BuyModeView() {
 
             <div className="buy-mode__quick" role="group" aria-label="簡易絞り込み">
               {BUY_QUICK_FILTERS.map((preset) => {
-                const selected = activeQuickFilterId === preset.id;
+                const selected = specialFilter === preset.id;
                 return (
                   <button
                     key={preset.id}
                     type="button"
                     className={`series-filter__btn${selected ? " series-filter__btn--active" : ""}`}
                     aria-pressed={selected}
-                    onClick={() => setFilter(selected ? DEFAULT_BUY_MODE_FILTER : cloneBuyQuickFilter(preset))}
+                    onClick={() => setSpecialFilter(selected ? null : preset.id)}
                   >
                     {preset.label}
                   </button>

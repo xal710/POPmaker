@@ -5,7 +5,7 @@ import { formatHareruyaCardName, formatYen } from "./format";
 import type { CardSeries } from "./series";
 
 export type BuyChangeFilter = "all" | "latest" | "today";
-export type BuySortKey = "buy" | "sell" | "changed";
+export type BuySortKey = "buy" | "sell" | "changed" | "type";
 export type BuySortDirection = "asc" | "desc";
 
 export interface BuySortState {
@@ -35,64 +35,71 @@ export const DEFAULT_BUY_MODE_FILTER: BuyModeFilterState = {
   rarity: [],
 };
 
-export interface BuyQuickFilter {
-  id: string;
-  label: string;
-  filter: BuyModeFilterState;
-}
+export type BuySpecialFilterId = "rr-guarantee" | "single-10";
 
-/** 買取金額の下限・上限、レアリティ、シリーズをまとめて入れる */
-export const BUY_QUICK_FILTERS: BuyQuickFilter[] = [
-  {
-    id: "rr-guarantee",
-    label: "RR保証",
-    filter: {
-      ...DEFAULT_BUY_MODE_FILTER,
-      buyMin: "11",
-      buyMax: "1000",
-      rarity: ["RR"],
-      series: ["M", "SV", "S", "SM"],
-    },
-  },
-  {
-    id: "single-10",
-    label: "シングル10円",
-    filter: {
-      ...DEFAULT_BUY_MODE_FILTER,
-      buyMin: "11",
-      buyMax: "100",
-      rarity: ["SR"],
-      series: ["M"],
-    },
-  },
+export const BUY_QUICK_FILTERS: { id: BuySpecialFilterId; label: string }[] = [
+  { id: "rr-guarantee", label: "RR保証" },
+  { id: "single-10", label: "シングル10円" },
 ];
 
-function sameMembers(left: readonly string[], right: readonly string[]): boolean {
-  if (left.length !== right.length) return false;
-  const values = new Set(left);
-  return right.every((item) => values.has(item));
+const RR_GUARANTEE_SERIES: readonly CardSeries[] = ["M", "SV", "S", "SM"];
+const SINGLE_10_SERIES: readonly CardSeries[] = ["M"];
+const SPEC_EXCLUSIONS = ["SSR仕様", "SR仕様", "UR仕様"];
+const SINGLE_10_CATEGORIES = ["ポケモンのどうぐ", "スタジアム", "エネルギー", "グッズ"];
+const RR_FAMILY_PATTERN =
+  /(?:VMAX|VSTAR|GX|EX|ex|V)\(\s*D\s*\)|(?:VMAX|VSTAR|EX|ex|V)\(\s*-\s*\)/;
+
+function normalizeBuyTitle(title: string): string {
+  return title
+    .normalize("NFKC")
+    .replace(/[\u002D\u2010\u2011\u2012\u2013\u2014\u2015\u2212\uFF0D]/g, "-");
 }
 
-export function activeBuyQuickFilterId(filter: BuyModeFilterState): string | null {
-  const match = BUY_QUICK_FILTERS.find(
-    (preset) =>
-      filter.change === preset.filter.change &&
-      filter.buyMin === preset.filter.buyMin &&
-      filter.buyMax === preset.filter.buyMax &&
-      filter.sellMin === preset.filter.sellMin &&
-      filter.sellMax === preset.filter.sellMax &&
-      sameMembers(filter.series, preset.filter.series) &&
-      sameMembers(filter.rarity, preset.filter.rarity),
+function bracketTokens(title: string): string[] {
+  const tokens: string[] = [];
+  for (const match of title.matchAll(/\(([^)]*)\)|\{([^}]*)\}/g)) {
+    tokens.push((match[1] ?? match[2] ?? "").trim());
+  }
+  return tokens;
+}
+
+function isRrBracketToken(token: string): boolean {
+  const value = token.toUpperCase();
+  return value === "RR" || value === "RRR" || value === "RR仕様" || value === "RRR仕様";
+}
+
+export function isRrGuaranteeTitle(title: string): boolean {
+  const name = normalizeBuyTitle(title);
+  if (SPEC_EXCLUSIONS.some((label) => name.includes(label))) return false;
+  if (RR_FAMILY_PATTERN.test(name)) return true;
+  if (name.includes("RR仕様")) return true;
+  return bracketTokens(name).some(isRrBracketToken);
+}
+
+export function isSingle10Title(title: string): boolean {
+  const name = normalizeBuyTitle(title);
+  if (!SINGLE_10_CATEGORIES.some((label) => name.includes(label))) return false;
+  return bracketTokens(name).some((token) => token.toUpperCase() === "SR");
+}
+
+export function matchesBuySpecialFilter(card: HareruyaBuyCard, id: BuySpecialFilterId): boolean {
+  if (id === "rr-guarantee") {
+    return (
+      card.series != null &&
+      RR_GUARANTEE_SERIES.includes(card.series) &&
+      card.buyPrice >= 11 &&
+      card.buyPrice <= 1000 &&
+      isRrGuaranteeTitle(card.title)
+    );
+  }
+
+  return (
+    card.series != null &&
+    SINGLE_10_SERIES.includes(card.series) &&
+    card.buyPrice >= 11 &&
+    card.buyPrice <= 100 &&
+    isSingle10Title(card.title)
   );
-  return match?.id ?? null;
-}
-
-export function cloneBuyQuickFilter(preset: BuyQuickFilter): BuyModeFilterState {
-  return {
-    ...preset.filter,
-    series: [...preset.filter.series],
-    rarity: [...preset.filter.rarity],
-  };
 }
 
 /** 買取モードのボタン順。ここに無い表記は件数の多い順で後ろに足す */
@@ -217,6 +224,45 @@ export function applyBuyModeFilters(
   });
 }
 
+/** {} 内の種類。この並びが昇順 */
+const BUY_TYPE_ORDER = [
+  "草",
+  "炎",
+  "水",
+  "雷",
+  "超",
+  "闘",
+  "悪",
+  "鋼",
+  "龍",
+  "フェアリー",
+  "無",
+  "グッズ",
+  "サポート",
+  "スタジアム",
+  "エネルギー",
+] as const;
+
+const BUY_TYPE_ALIASES: Record<string, (typeof BUY_TYPE_ORDER)[number]> = {
+  ドラゴン: "龍",
+  無色: "無",
+  サポーター: "サポート",
+};
+
+function buyCardTypeRank(title: string): number {
+  const name = title.normalize("NFKC");
+  let best = BUY_TYPE_ORDER.length;
+  for (const match of name.matchAll(/\{([^}]*)\}/g)) {
+    const token = match[1].trim();
+    if (!token) continue;
+    const alias = BUY_TYPE_ALIASES[token];
+    const label = alias ?? (token.includes("エネルギー") ? "エネルギー" : token);
+    const rank = BUY_TYPE_ORDER.indexOf(label as (typeof BUY_TYPE_ORDER)[number]);
+    if (rank >= 0 && rank < best) best = rank;
+  }
+  return best;
+}
+
 export function sortBuyCards(cards: HareruyaBuyCard[], sort: BuySortState): HareruyaBuyCard[] {
   const direction = sort.direction === "asc" ? 1 : -1;
   const copy = [...cards];
@@ -224,6 +270,17 @@ export function sortBuyCards(cards: HareruyaBuyCard[], sort: BuySortState): Hare
   copy.sort((a, b) => {
     if (sort.key === "buy") return (a.buyPrice - b.buyPrice) * direction;
     if (sort.key === "sell") return (a.sellPrice - b.sellPrice) * direction;
+    if (sort.key === "type") {
+      const aRank = buyCardTypeRank(a.title);
+      const bRank = buyCardTypeRank(b.title);
+      const unknown = BUY_TYPE_ORDER.length;
+      if (aRank !== bRank) {
+        if (aRank === unknown) return 1;
+        if (bRank === unknown) return -1;
+        return (aRank - bRank) * direction;
+      }
+      return b.buyPrice - a.buyPrice || a.title.localeCompare(b.title, "ja");
+    }
 
     const aTime = a.lastChangedAt ? Date.parse(a.lastChangedAt) : Number.NaN;
     const bTime = b.lastChangedAt ? Date.parse(b.lastChangedAt) : Number.NaN;
