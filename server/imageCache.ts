@@ -37,6 +37,22 @@ export function getCachedImage(imageUrl: string): ImageCacheEntry | null {
   return cached;
 }
 
+export async function imageUrlIsReachable(imageUrl: string): Promise<boolean> {
+  if (getCachedImage(imageUrl)) return true;
+
+  try {
+    let response = await fetch(imageUrl, { method: "HEAD", headers: PROXY_HEADERS });
+    if (response.status === 403 || response.status === 405) {
+      response = await fetch(imageUrl, { headers: PROXY_HEADERS });
+      await response.body?.cancel();
+    }
+    const contentType = response.headers.get("content-type") ?? "";
+    return response.ok && (contentType === "" || contentType.startsWith("image/"));
+  } catch {
+    return false;
+  }
+}
+
 export async function prefetchImage(imageUrl: string): Promise<void> {
   if (getCachedImage(imageUrl)) return;
 

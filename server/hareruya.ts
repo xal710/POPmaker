@@ -1,4 +1,4 @@
-import { prefetchImage } from "./imageCache";
+import { imageUrlIsReachable, prefetchImage } from "./imageCache";
 import {
   findCatalogProductByCardName,
   loadHareruyaCatalog,
@@ -386,11 +386,17 @@ export async function fetchCardImage(
   try {
     await loadHareruyaCatalog();
     const catalogProduct = findCatalogProductByCardName(cardName);
-    if (catalogProduct?.image_url && isExactProductMatch(cardName, catalogProduct.title)) {
+    const catalogImageUrl = catalogProduct?.image_url ?? null;
+    if (
+      catalogProduct &&
+      catalogImageUrl &&
+      isExactProductMatch(cardName, catalogProduct.title) &&
+      (await imageUrlIsReachable(catalogImageUrl))
+    ) {
       matched = {
         productId: String(catalogProduct.id),
         title: catalogProduct.title,
-        imageUrl: catalogProduct.image_url,
+        imageUrl: catalogImageUrl,
         searchQuery: "buying-list-catalog",
       };
     }
