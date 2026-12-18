@@ -167,15 +167,68 @@ export function resolveSearchQueries(cardName: string): string[] {
   return [...new Set(queries)];
 }
 
-async function searchProductIds(query: string): Promise<string[]> {
-  const url = `https://www.hareruya2.com/search?${new URLSearchParams({
+const MAX_SEARCH_PAGES = 2;
+
+function buildSearchUrl(query: string, page: number): string {
+  const params = new URLSearchParams({
     q: query,
     type: "product",
-  })}`;
+  });
+  if (page > 1) params.set("page", String(page));
+  return `https://www.hareruya2.com/search?${params}`;
+}
 
-  const html = await fetchText(url);
-  const ids = [...html.matchAll(/\/products\/(\d{10,})/g)].map((match) => match[1]);
-  return [...new Set(ids)];
+export interface SearchResultCard {
+  productId: string;
+  title: string;
+  imageUrl: string | null;
+  condition: string;
+}
+
+const CONDITION_LABEL = /^【状態[^】]*】\s*/;
+
+/** POPに載せる名前から、状態バリアントの印を外す */
+export function stripConditionLabel(title: string): string {
+  return title.replace(CONDITION_LABEL, "").trim();
+}
+
+function isPreferredCondition(card: Pick<SearchResultCard, "condition" | "title">): boolean {
+  return card.condition === "" || card.condition === "状態A" || card.title.startsWith("【状態A】");
+}
+
+function normalizeSearchImageUrl(src: string): string {
+  const absolute = src.startsWith("//") ? `https:${src}` : src;
+  const url = new URL(absolute);
+  url.searchParams.delete("width");
+  return url.toString();
+}
+
+export function parseSearchResultCards(html: string): SearchResultCard[] {
+  const cards: SearchResultCard[] = [];
+
+  for (const part of html.split('class="card-wrapper').slice(1)) {
+    const productId = /\/products\/(\d+)/.exec(part)?.[1];
+    const title = /card__heading h5[\s\S]{0,200}?>([^<]+)/.exec(part)?.[1]?.replace(/\s+/g, " ").trim();
+    if (!productId || !title) continue;
+
+    const condition = /card__information" alt="([^"]*)"/.exec(part)?.[1]?.trim() ?? "";
+    const rawImage = /src="(\/\/www\.hareruya2\.com\/cdn\/shop\/[^"]+)"/.exec(part)?.[1] ?? "";
+    cards.push({
+      productId,
+      title,
+      condition,
+      imageUrl: rawImage ? normalizeSearchImageUrl(rawImage.replace(/&amp;/g, "&")) : null,
+    });
+  }
+
+  return cards;
+}
+
+function productIdsFromHtml(html: string): string[] {
+  const parsed = parseSearchResultCards(html);
+  if (parsed.length > 0) return [...new Set(parsed.map((card) => card.productId))];
+
+  return [...new Set([...html.matchAll(/\/products\/(\d{10,})/g)].map((match) => match[1]))];
 }
 
 async function fetchProduct(
@@ -210,6 +263,39 @@ async function fetchProduct(
   }
 }
 
+/** 画像は状態を問わない。状態Aと表記なしを優先し、名前からは状態表記を外す */
+export function chooseSearchCard(cardName: string, cards: SearchResultCard[]): SearchResultCard | null {
+  let best: { card: SearchResultCard; score: number } | null = null;
+
+  for (const card of cards) {
+    const title = stripConditionLabel(card.title);
+    if (!isExactProductMatch(cardName, title)) continue;
+
+    let score = rankMatchedProduct(cardName, title);
+    if (card.imageUrl) score += 1000;
+    if (isPreferredCondition(card)) score += 50;
+    if (!best || score > best.score) best = { card, score };
+  }
+
+  if (!best) return null;
+  return { ...best.card, title: stripConditionLabel(best.card.title) };
+}
+
+function pickSearchCard(
+  cardName: string,
+  cards: SearchResultCard[],
+  searchQuery: string,
+): { productId: string; title: string; imageUrl: string | null; searchQuery: string } | null {
+  const card = chooseSearchCard(cardName, cards);
+  if (!card) return null;
+  return {
+    productId: card.productId,
+    title: card.title,
+    imageUrl: card.imageUrl,
+    searchQuery,
+  };
+}
+
 async function findMatchingProduct(
   cardName: string,
 ): Promise<{ productId: string; title: string; imageUrl: string | null; searchQuery: string } | null> {
@@ -217,45 +303,54 @@ async function findMatchingProduct(
   let totalLookups = 0;
 
   for (const query of queries) {
-    const productIds = await searchProductIds(query);
-    const remaining = MAX_TOTAL_PRODUCT_LOOKUPS - totalLookups;
-    const idsToCheck = productIds.slice(0, Math.min(MAX_PRODUCT_LOOKUPS_PER_QUERY, remaining));
-    if (idsToCheck.length === 0) continue;
+    for (let page = 1; page <= MAX_SEARCH_PAGES; page += 1) {
+      const html = await fetchText(buildSearchUrl(query, page));
+      const cards = parseSearchResultCards(html);
+      const matched = pickSearchCard(cardName, cards, query);
+      if (matched?.imageUrl) return matched;
 
-    totalLookups += idsToCheck.length;
-
-    const products = await Promise.all(
-      idsToCheck.map(async (productId) => {
-        const product = await fetchProduct(productId);
-        if (!product) return null;
-        if (!isExactProductMatch(cardName, product.title)) return null;
-
-        return {
-          productId,
-          title: product.title,
-          imageUrl: product.imageUrl,
-          rank: rankMatchedProduct(cardName, product.title),
-          searchQuery: query,
-        };
-      }),
-    );
-
-    let best: (typeof products)[number] = null;
-
-    for (const product of products) {
-      if (!product) continue;
-      if (!best || product.rank > best.rank) {
-        best = product;
+      if (cards.length > 0) {
+        if (matched) {
+          const product = await fetchProduct(matched.productId);
+          if (product?.imageUrl) {
+            return { ...matched, title: product.title, imageUrl: product.imageUrl };
+          }
+        }
+        continue;
       }
-    }
 
-    if (best) {
-      return {
-        productId: best.productId,
-        title: best.title,
-        imageUrl: best.imageUrl,
-        searchQuery: best.searchQuery,
-      };
+      if (page > 1) break;
+
+      const remaining = MAX_TOTAL_PRODUCT_LOOKUPS - totalLookups;
+      const idsToCheck = productIdsFromHtml(html).slice(
+        0,
+        Math.min(MAX_PRODUCT_LOOKUPS_PER_QUERY, remaining),
+      );
+      if (idsToCheck.length === 0) break;
+
+      totalLookups += idsToCheck.length;
+      const products = await Promise.all(
+        idsToCheck.map(async (productId) => {
+          const product = await fetchProduct(productId);
+          if (!product || !isExactProductMatch(cardName, product.title)) return null;
+          return {
+            productId,
+            title: product.title,
+            imageUrl: product.imageUrl,
+            rank: rankMatchedProduct(cardName, product.title),
+          };
+        }),
+      );
+
+      let best: (typeof products)[number] = null;
+      for (const product of products) {
+        if (!product) continue;
+        if (!best || product.rank > best.rank) best = product;
+      }
+      if (best) {
+        return { ...best, searchQuery: query };
+      }
+      break;
     }
   }
 
