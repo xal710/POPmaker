@@ -37,8 +37,11 @@ export function getCachedImage(imageUrl: string): ImageCacheEntry | null {
   return cached;
 }
 
-export async function imageUrlIsReachable(imageUrl: string): Promise<boolean> {
-  if (getCachedImage(imageUrl)) return true;
+/** ready: ファイルがある。missing: 消えている。unknown: 混雑などで判定できない */
+export type ImageReachability = "ready" | "missing" | "unknown";
+
+export async function checkImageUrl(imageUrl: string): Promise<ImageReachability> {
+  if (getCachedImage(imageUrl)) return "ready";
 
   try {
     let response = await fetch(imageUrl, { method: "HEAD", headers: PROXY_HEADERS });
@@ -46,10 +49,15 @@ export async function imageUrlIsReachable(imageUrl: string): Promise<boolean> {
       response = await fetch(imageUrl, { headers: PROXY_HEADERS });
       await response.body?.cancel();
     }
+    if (response.status === 404 || response.status === 410) return "missing";
+    if (!response.ok) return "unknown";
+
     const contentType = response.headers.get("content-type") ?? "";
-    return response.ok && (contentType === "" || contentType.startsWith("image/"));
+    if (contentType.startsWith("text/")) return "missing";
+    if (contentType === "" || contentType.startsWith("image/")) return "ready";
+    return "unknown";
   } catch {
-    return false;
+    return "unknown";
   }
 }
 

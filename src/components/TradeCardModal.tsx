@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 
 import { useCardImage } from "../hooks/useCardImage";
+import { resolveCardImageProxyUrl } from "../utils/cardImageStore";
 import type { ComparisonItem } from "../types";
 import { getComparisonListCardName } from "../utils/format";
 import { buildTradePriceSourceLinks } from "../../shared/priceSourceLinks";
@@ -95,7 +96,7 @@ export function TradeCardModal({ item, onClose }: TradeCardModalProps) {
             {cardImageState.status === "success" && cardImageUrl && (
               <img
                 className="trade-modal__image"
-                src={cardImageUrl}
+                src={resolveCardImageProxyUrl(cardImageUrl) ?? cardImageUrl}
                 alt={cardName}
               />
             )}

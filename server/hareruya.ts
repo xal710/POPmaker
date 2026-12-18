@@ -1,4 +1,4 @@
-import { imageUrlIsReachable, prefetchImage } from "./imageCache";
+import { checkImageUrl, prefetchImage } from "./imageCache";
 import {
   findCatalogProductByCardName,
   loadHareruyaCatalog,
@@ -391,7 +391,7 @@ export async function fetchCardImage(
       catalogProduct &&
       catalogImageUrl &&
       isExactProductMatch(cardName, catalogProduct.title) &&
-      (await imageUrlIsReachable(catalogImageUrl))
+      (await checkImageUrl(catalogImageUrl)) !== "missing"
     ) {
       matched = {
         productId: String(catalogProduct.id),

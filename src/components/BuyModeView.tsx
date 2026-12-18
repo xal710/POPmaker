@@ -6,6 +6,7 @@ import { useHareruyaBuyCatalog } from "../hooks/useHareruyaBuyCatalog";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { SearchBar } from "./SearchBar";
 import { BuyPriceHistoryModal } from "./BuyPriceHistoryModal";
+import { useCardImage } from "../hooks/useCardImage";
 import { resolveCardImageProxyUrl } from "../utils/cardImageStore";
 import { formatYen } from "../utils/format";
 import { SERIES_LABELS } from "../utils/series";
@@ -453,9 +454,11 @@ export function BuyModeView() {
 }
 
 function BuyTile({ card, onSelect }: { card: HareruyaBuyCard; onSelect: (card: HareruyaBuyCard) => void }) {
-  const [imageFailed, setImageFailed] = useState(false);
+  const image = useCardImage(card.title);
   const label = splitBuyTileName(card.title);
-  const imageSrc = imageFailed ? null : resolveCardImageProxyUrl(card.imageUrl);
+  const resolvedUrl = image.state.status === "success" ? image.state.data.imageUrl : null;
+  const imageSrc = resolvedUrl ? resolveCardImageProxyUrl(resolvedUrl) : null;
+  const imagePending = image.state.status === "loading" || image.state.status === "idle";
 
   return (
     <button type="button" className="buy-tile" onClick={() => onSelect(card)}>
@@ -467,9 +470,8 @@ function BuyTile({ card, onSelect }: { card: HareruyaBuyCard; onSelect: (card: H
             alt=""
             loading="lazy"
             decoding="async"
-            onError={() => setImageFailed(true)}
           />
-        ) : (
+        ) : imagePending ? null : (
           <span className="buy-tile__image-empty">画像なし</span>
         )}
       </span>

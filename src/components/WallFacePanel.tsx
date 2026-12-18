@@ -8,6 +8,7 @@ import {
   type PopPlacementSlot,
   type PopPlacementZone,
 } from "../../shared/popPlacement";
+import { loadCardImageData } from "../utils/cardImageStore";
 import { formatPopCopyName, formatYen } from "../utils/format";
 import { generatePopImage } from "../utils/popImage";
 import {
@@ -27,6 +28,32 @@ import { detectBluePopSlots } from "../utils/popPlacementSlots";
 
 const LONG_PRESS_MS = 500;
 const DRAG_THRESHOLD_PX = 8;
+
+async function resolvePlacementImage(assignment: StoredWallSlotPop): Promise<string | null> {
+  const names = [...new Set([assignment.cardName, assignment.sourceName].filter((name) => name.trim().length > 0))];
+  for (const name of names) {
+    try {
+      const fresh = await loadCardImageData(name, "high");
+      if (fresh.imageUrl) return fresh.imageUrl;
+    } catch {
+      // 次の名前で引き直す
+    }
+  }
+  return null;
+}
+
+async function generatePlacementPreview(assignment: StoredWallSlotPop): Promise<{
+  blob: Blob;
+  assignment: StoredWallSlotPop;
+}> {
+  const imageUrl = await resolvePlacementImage(assignment);
+  const blob = await generatePopImage({
+    cardName: formatPopCopyName(assignment.sourceName),
+    priceLabel: formatYen(assignment.priceYen),
+    cardImageUrl: imageUrl,
+  });
+  return { blob, assignment: { ...assignment, cardImageUrl: imageUrl } };
+}
 
 interface DragOverlay {
   sourceSlotId: string;
@@ -200,16 +227,19 @@ export function WallFacePanel({
     async (slotId: string, assignment: StoredWallSlotPop) => {
       saveWallSlotAssignment(zone.id, slotId, assignment);
 
-      const blob = await generatePopImage({
-        cardName: formatPopCopyName(assignment.sourceName),
-        priceLabel: formatYen(assignment.priceYen),
-        cardImageUrl: assignment.cardImageUrl,
-      });
+      const rendered = await generatePlacementPreview(assignment);
+      const blob = rendered.blob;
+      if (
+        rendered.assignment.cardImageUrl &&
+        rendered.assignment.cardImageUrl !== assignment.cardImageUrl
+      ) {
+        saveWallSlotAssignment(zone.id, slotId, rendered.assignment);
+      }
 
       const nextUrl = URL.createObjectURL(blob);
       previewUrlsRef.current.push(nextUrl);
 
-      setAssignments((current) => ({ ...current, [slotId]: assignment }));
+      setAssignments((current) => ({ ...current, [slotId]: rendered.assignment }));
       setSlotPreviews((current) => {
         const previous = current[slotId];
         if (previous) URL.revokeObjectURL(previous);
@@ -267,19 +297,31 @@ export function WallFacePanel({
       previewUrlsRef.current = [];
 
       const next: Record<string, string> = {};
+      const refreshed: Record<string, StoredWallSlotPop> = {};
       for (const [slotId, assignment] of Object.entries(stored)) {
         try {
-          const blob = await generatePopImage({
-            cardName: formatPopCopyName(assignment.sourceName),
-            priceLabel: formatYen(assignment.priceYen),
-            cardImageUrl: assignment.cardImageUrl,
-          });
+          const rendered = await generatePlacementPreview(assignment);
           if (cancelled) return;
-          const url = URL.createObjectURL(blob);
+          const url = URL.createObjectURL(rendered.blob);
           previewUrlsRef.current.push(url);
           next[slotId] = url;
+          if (
+            rendered.assignment.cardImageUrl &&
+            rendered.assignment.cardImageUrl !== assignment.cardImageUrl
+          ) {
+            refreshed[slotId] = rendered.assignment;
+          }
         } catch {
           // skip broken preview
+        }
+      }
+
+      if (!cancelled) {
+        for (const [slotId, assignment] of Object.entries(refreshed)) {
+          saveWallSlotAssignment(zone.id, slotId, assignment);
+        }
+        if (Object.keys(refreshed).length > 0) {
+          setAssignments((current) => ({ ...current, ...refreshed }));
         }
       }
 

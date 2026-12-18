@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { HareruyaBuyCard, HareruyaBuyHistoryResponse } from "../../shared/hareruyaBuyMode";
+import { useCardImage } from "../hooks/useCardImage";
 import { readApiJson } from "../utils/apiJson";
 import { resolveCardImageProxyUrl } from "../utils/cardImageStore";
 import { formatYen } from "../utils/format";
@@ -11,6 +12,7 @@ interface BuyPriceHistoryModalProps {
 }
 
 export function BuyPriceHistoryModal({ card, onClose }: BuyPriceHistoryModalProps) {
+  const image = useCardImage(card?.title ?? null, { priority: "high" });
   const [history, setHistory] = useState<HareruyaBuyHistoryResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -68,7 +70,8 @@ export function BuyPriceHistoryModal({ card, onClose }: BuyPriceHistoryModalProp
 
   const points = history?.points ?? [];
   const subtitle = cardSubtitle(card);
-  const imageSrc = resolveCardImageProxyUrl(card.imageUrl);
+  const resolvedUrl = image.state.status === "success" ? image.state.data.imageUrl : null;
+  const imageSrc = resolveCardImageProxyUrl(resolvedUrl);
 
   return (
     <div className="modal-overlay" onClick={onClose} role="presentation">
